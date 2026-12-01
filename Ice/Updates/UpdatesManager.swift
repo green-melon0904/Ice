@@ -127,8 +127,8 @@ extension UpdatesManager: @preconcurrency SPUStandardUserDriverDelegate {
         if !state.userInitiated {
             appState.userNotificationManager.addRequest(
                 with: .updateCheck,
-                title: "A new update is available",
-                body: "Version \(update.displayVersionString) is now available"
+                title: String(localized: "A new update is available"),
+                body: String(localized: "Version \(update.displayVersionString) is now available")
             )
         }
     }
