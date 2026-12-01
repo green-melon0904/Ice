@@ -84,7 +84,19 @@ final class MenuBarItemSpacingManager {
 
         app.terminate()
 
-        var cancellable: AnyCancellable?
+        /// Shared state between the termination observer and the timeout task,
+        /// used to ensure that the continuation is resumed exactly once.
+        @MainActor
+        final class QuitState {
+            var cancellable: AnyCancellable?
+            var isFinished = false
+        }
+
+        /// An error that indicates that an app failed to quit.
+        struct QuitError: Error { }
+
+        let state = QuitState()
+
         return try await withCheckedThrowingContinuation { continuation in
             let timeoutTask = Task {
                 try await Task.sleep(for: .seconds(forceTerminateDelay))
@@ -92,19 +104,33 @@ final class MenuBarItemSpacingManager {
                     Logger.spacing.debug("Application \"\(logString(for: app))\" did not terminate within \(forceTerminateDelay) seconds, attempting to force terminate")
                     app.forceTerminate()
                 }
-            }
-
-            cancellable = app.publisher(for: \.isTerminated).sink { [weak self] isTerminated in
-                guard
-                    let self,
-                    isTerminated
-                else {
+                // Give the force termination time to take effect. If the app still
+                // hasn't terminated, resume with an error instead of waiting forever.
+                try await Task.sleep(for: .seconds(forceTerminateDelay))
+                guard !state.isFinished, !app.isTerminated else {
                     return
                 }
-                timeoutTask.cancel()
-                cancellable?.cancel()
-                Logger.spacing.debug("Application \"\(logString(for: app))\" terminated successfully")
-                continuation.resume()
+                Logger.spacing.debug("Application \"\(logString(for: app))\" failed to terminate")
+                state.isFinished = true
+                state.cancellable?.cancel()
+                continuation.resume(throwing: QuitError())
+            }
+
+            state.cancellable = app.publisher(for: \.isTerminated).sink { [weak self] isTerminated in
+                MainActor.assumeIsolated {
+                    guard
+                        let self,
+                        isTerminated,
+                        !state.isFinished
+                    else {
+                        return
+                    }
+                    state.isFinished = true
+                    timeoutTask.cancel()
+                    state.cancellable?.cancel()
+                    Logger.spacing.debug("Application \"\(logString(for: app))\" terminated successfully")
+                    continuation.resume()
+                }
             }
         }
     }
@@ -166,7 +192,7 @@ final class MenuBarItemSpacingManager {
                     app.bundleIdentifier != "com.apple.controlcenter", // ControlCenter handles its own relaunch, so skip it.
                     app != .current
                 else {
-                    break
+                    continue
                 }
                 group.addTask { @MainActor in
                     do {
