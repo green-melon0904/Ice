@@ -15,4 +15,7 @@ Ice 用に同梱した [CompactSlider](https://github.com/buh/CompactSlider) 1.1
 - `CompactSlider.swift`、`DefaultCompactSliderStyle.swift`、
   `ProminentCompactSliderStyle.swift`、`ScaleView.swift` の
   `opacity(_:)` 呼び出しで、リテラルを `Double` に明示。
+- `ProminentCompactSliderStyle.swift` で `LinearGradient` に `opacity(_:)` を掛ける前に
+  `.compositingGroup()` を挟み、View の `opacity(_:)` に確定（`LinearGradient` は
+  View と ShapeStyle の両方に準拠するため、Xcode 27 ではここが曖昧になる）。
 - `Package.swift` の対象プラットフォームを macOS のみに。

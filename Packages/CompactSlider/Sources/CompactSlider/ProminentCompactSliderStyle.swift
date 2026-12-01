@@ -34,6 +34,9 @@ public struct ProminentCompactSliderStyle: CompactSliderStyle {
                     startPoint: .leading,
                     endPoint: .trailing
                 )
+                // LinearGradient は View と ShapeStyle の両方に準拠するため、新しい SwiftUI では
+                // opacity(_:) がどちらの版か決まらない。compositingGroup() で View に確定させる。
+                .compositingGroup()
                 .opacity(useGradientBackground && (configuration.isDragging || configuration.isHovering) ? 0.2 as Double : 0.0)
             )
             .accentColor(
