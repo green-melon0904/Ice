@@ -6,17 +6,54 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-15
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Xcode 16
+            runner: macos-15
+            xcode: Xcode_16*
+          - name: latest Xcode
+            runner: macos-26
+            xcode: Xcode*
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE="$(ls -d /Applications/${{ matrix.xcode }}.app | grep -v -i beta | sort -V | tail -1)"
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
       - name: Build (unsigned)
         run: |
-          set -o pipefail
+          # 全ログはファイルに残し、画面には要点だけを出す。
+          set +e
           xcodebuild -project Ice.xcodeproj -scheme Ice -configuration Debug \
             -derivedDataPath build -destination 'platform=macOS' \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build | tail -n 200
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build 2>&1 \
+            | tee xcodebuild.log \
+            | grep -E --line-buffered '(error|warning):|^\*\* |Resolved source packages|^(Compiling|Linking) '
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            echo "::group::Errors (with context)"
+            grep -n -B 5 -A 15 -E 'error:|\*\* BUILD FAILED' xcodebuild.log | head -n 2000 || true
+            echo "::endgroup::"
+            echo "::group::Last 300 lines of the full log"
+            tail -n 300 xcodebuild.log
+            echo "::endgroup::"
+            exit "$status"
+          fi
+      - name: Upload full build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log-${{ matrix.runner }}
+          path: xcodebuild.log
+          if-no-files-found: ignore
       - name: Check Japanese localization is bundled
         run: |
           APP="$(find build/Build/Products -maxdepth 2 -name 'Ice.app' | head -1)"
