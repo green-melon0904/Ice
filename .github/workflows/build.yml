@@ -1,0 +1,25 @@
+name: Build
+on:
+  push:
+    branches: [ "main", "claude/**" ]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project Ice.xcodeproj -scheme Ice -configuration Debug \
+            -derivedDataPath build -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build | tail -n 200
+      - name: Check Japanese localization is bundled
+        run: |
+          APP="$(find build/Build/Products -maxdepth 2 -name 'Ice.app' | head -1)"
+          ls "$APP/Contents/Resources/"
+          test -f "$APP/Contents/Resources/ja.lproj/Localizable.strings"
+          plutil -p "$APP/Contents/Resources/ja.lproj/Localizable.strings" | head -n 20
