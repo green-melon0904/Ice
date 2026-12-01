@@ -251,7 +251,7 @@ private func handleEvent(
     refcon: UnsafeMutableRawPointer?
 ) -> Unmanaged<CGEvent>? {
     guard let refcon else {
-        return Unmanaged.passRetained(event)
+        return Unmanaged.passUnretained(event)
     }
     let eventTap = Unmanaged<EventTap>.fromOpaque(refcon).takeUnretainedValue()
     return EventTap.performCallback(for: eventTap, proxy: proxy, type: type, event: event)
